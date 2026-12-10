@@ -8,62 +8,96 @@ hands-free profile (HFP), which drops output quality and volume.
 
 ## Goal
 
-Keep the Mac's built-in microphone as the default input while the Bluetooth
-headset stays the default **output**, so the headset keeps high-quality
-(A2DP) playback.
+Keep a non-Bluetooth microphone (the built-in one by default) as the default
+input while the Bluetooth headset stays the default **output**, so the headset
+keeps high-quality (A2DP) playback.
 
 ## Target environment
 
-- macOS on Apple Silicon (developed on a MacBook Air M4)
-- Swift toolchain (`swiftc`), CoreAudio framework
-- Runs per-user, no root required
+- macOS 13 or later, Apple Silicon or Intel
+- Swift 5.9+ toolchain (Xcode Command Line Tools); CoreAudio and AppKit
+- Runs per user, no root required
 
 ## Functional requirements
 
+### Core
+
 | ID | Requirement |
 |----|-------------|
-| F1 | On startup, if the default input is a Bluetooth device, switch it to the built-in mic. |
+| F1 | On startup, if the default input is a Bluetooth device, switch it to the target mic. |
 | F2 | Listen for changes to the system default input device and re-apply F1. |
 | F3 | Listen for changes to the device list (connect/disconnect) and re-apply F1. |
 | F4 | Treat both Bluetooth Classic and Bluetooth LE transports as Bluetooth. |
-| F5 | Identify the built-in mic as the first device with built-in transport that has input streams. |
+| F5 | Target mic: the preferred mic if one is set and connected; otherwise the first built-in device with input streams. |
 | F6 | Wait ~300 ms after an event before acting, since macOS may re-apply the BT input right after connecting. |
 | F7 | Never change the default **output** device. |
-| F8 | Leave non-Bluetooth inputs (USB, aggregate, virtual devices) alone: only a Bluetooth input triggers a switch. |
-| F9 | Log each switch, failure and the startup state with an ISO-8601 timestamp. |
+| F8 | Leave non-Bluetooth inputs alone: only a Bluetooth input triggers a switch. |
+| F9 | Log each switch and failure, and the startup state, with an ISO-8601 timestamp. Repeated identical warnings are logged once. |
+| F10 | If no target mic exists, keep the Bluetooth input and log a warning. |
+
+### Settings
+
+Stored in the user defaults domain `com.local.mic-fixer`, shared by the
+background process and the CLI.
+
+| ID | Requirement |
+|----|-------------|
+| S1 | `paused` (bool): while true, no switching happens. |
+| S2 | `preferredUID` / `preferredName`: the preferred mic, stored by CoreAudio device UID so it survives reconnects. Bluetooth devices can't be preferred. |
+| S3 | CLI changes post a distributed notification so a running instance applies them immediately. |
+
+### Menu bar (default mode)
+
+| ID | Requirement |
+|----|-------------|
+| M1 | Show a template icon: `mic.fill` when active, `mic.slash` when paused. No Dock icon. |
+| M2 | Menu shows the current input; a "Keep Mac Microphone" toggle (pause/resume); a "Preferred Microphone" submenu listing the built-in option plus connected non-Bluetooth, non-built-in inputs, with a disconnected preferred mic shown greyed out; and Quit. |
+| M3 | The menu is rebuilt each time it opens. |
+| M4 | Choosing a preferred mic also selects it as input right away, unless paused. |
+
+### CLI
+
+`mic-fixer [run] [--no-menu-bar]`, `status`, `list`, `prefer <name|uid>`,
+`prefer --clear`, `pause`, `resume`, `--version`, `--help`. `prefer` matches an
+exact name or UID first, then a unique case-insensitive substring of the name.
+Errors go to stderr with exit code 1.
 
 ## Non-functional requirements
 
-- **Idle cost:** event-driven (CoreAudio listeners + `dispatchMain`), no polling.
-- **Footprint:** single source file, no third-party dependencies.
-- **Robustness:** CoreAudio errors are logged and never crash the process.
-  launchd restarts it if it exits (`KeepAlive`).
-- **Thread safety:** all CoreAudio work runs on one serial dispatch queue.
+- **Idle cost:** event-driven (CoreAudio listeners), no polling.
+- **Footprint:** no third-party dependencies.
+- **Robustness:** CoreAudio errors are logged, never crash the process.
+  launchd restarts it after a crash; a clean Quit keeps it stopped until next login.
+- **Thread safety:** all CoreAudio and UI work runs on the main queue.
 
-## Installation (`install.sh`)
+## Distribution
 
-- `./install.sh` compiles `main.swift` with `-O` to `~/.local/bin/mic-fixer`,
-  writes the LaunchAgent `~/Library/LaunchAgents/com.local.mic-fixer.plist`
-  (`RunAtLoad`, `KeepAlive`, `ProcessType=Background`) and (re)loads it with
-  `launchctl bootstrap`.
-- Running it again reinstalls cleanly (it boots out the old agent first).
-- `./install.sh uninstall` unloads the agent and removes the plist and binary.
-- Logs go to `~/Library/Logs/mic-fixer.log`.
+- **Homebrew:** formula in `robson-oliveira-abreu/homebrew-tap`, built from the
+  tagged source with `swift build`; `brew services` runs it with
+  `keep_alive successful_exit: false` and interactive process type.
+- **Source:** `./install.sh` builds with `swift build -c release`, installs to
+  `~/.local/bin/mic-fixer` and writes the LaunchAgent
+  `~/Library/LaunchAgents/com.local.mic-fixer.plist`; `./install.sh uninstall`
+  removes both. Log: `~/Library/Logs/mic-fixer.log`.
+- **CI:** GitHub Actions builds every push to `main` and every pull request on macOS.
+- **Releases:** semantic version tags `vX.Y.Z`; bump `appVersion` in
+  `main.swift`, update `CHANGELOG.md`, tag, then update the formula's `url` and
+  `sha256`.
 
 ## Acceptance criteria
 
-1. Connecting a BT headset leaves the built-in mic selected in
-   System Settings › Sound › Input within about 1 s, and the log has a
-   `Entrada trocada` line.
+1. Connecting a BT headset leaves the target mic selected in
+   System Settings › Sound › Input within about 1 s, and the log has an
+   `Input switched` line.
 2. Audio played through the headset stays at full (A2DP) quality.
-3. Manually choosing the BT mic in System Settings gets reverted (expected).
-4. Choosing a USB or other non-BT mic is kept.
-5. The agent survives a reboot or login and uses ~0% CPU while idle.
-6. `./install.sh uninstall` leaves no agent, binary or plist behind.
+3. With "Keep Mac Microphone" off (or `mic-fixer pause`), the BT mic can be used.
+4. With a preferred USB mic connected, BT input switches to it; unplugged, to the built-in mic.
+5. Choosing a non-BT mic in System Settings is kept.
+6. Quit from the menu stops it until next login; a crash is restarted.
+7. Uninstalling (either method) leaves no agent or binary behind.
 
 ## Out of scope / possible future work
 
-- Allowlist or pause switch (e.g. temporarily allow the BT mic for a call).
-- Menu bar UI or notifications.
-- Preferring a specific external mic over the built-in one.
+- Signed and notarized `.app` bundle, launch-at-login toggle in the menu.
+- Per-app rules (e.g. allow the BT mic while a call app is open).
 - Log rotation.
