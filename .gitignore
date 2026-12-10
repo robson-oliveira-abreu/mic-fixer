@@ -1,0 +1,4 @@
+.DS_Store
+/mic-fixer
+*.o
+.build/

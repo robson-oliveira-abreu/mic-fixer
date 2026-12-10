@@ -1,0 +1,1 @@
+initial promp: ❯ preciso de uma ferramenta para usar no meu macbook air m4, o objetivo é manter o mic do mac selecionado ao conectar o fone bluetooth, motivo é que a qualidade e volume do fone pioram quando o mic do fone está em uso                      
