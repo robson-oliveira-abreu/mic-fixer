@@ -35,7 +35,7 @@ Use one method or the other, not both, or two copies will run.
 
 A microphone icon appears in the menu bar. From it you can:
 
-- see the current input device
+- see the current input and switch to any mic (picking a Bluetooth mic turns **Keep Mac Microphone** off)
 - turn **Keep Mac Microphone** off to use the headset mic for a call, and on again afterwards
 - pick a **Preferred Microphone** (e.g. a USB mic) to switch to instead of the built-in one
 - quit (it starts again at next login)

@@ -17,10 +17,12 @@ final class MenuBar: NSObject, NSMenuDelegate {
 
     func refresh() {
         let paused = Settings.paused
-        let image = NSImage(systemSymbolName: paused ? "mic.slash" : "mic.fill",
+        // Paused: an outlined, dimmed mic (inactive), not a slashed one, which reads as "muted".
+        let image = NSImage(systemSymbolName: paused ? "mic" : "mic.fill",
                             accessibilityDescription: "mic-fixer")
         image?.isTemplate = true
         item.button?.image = image
+        item.button?.appearsDisabled = paused
         item.button?.toolTip = paused ? "mic-fixer (paused)" : "mic-fixer"
     }
 
@@ -28,8 +30,11 @@ final class MenuBar: NSObject, NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
 
-        let current = Audio.defaultInput().map(Audio.name) ?? "None"
-        menu.addItem(withTitle: "Input: \(current)", action: nil, keyEquivalent: "").isEnabled = false
+        let current = Audio.defaultInput()
+        let input = NSMenuItem(title: "Input: \(current.map(Audio.name) ?? "None")",
+                               action: nil, keyEquivalent: "")
+        input.submenu = inputMenu(current: current)
+        menu.addItem(input)
         menu.addItem(.separator())
 
         let toggle = action("Keep Mac Microphone", #selector(togglePaused))
@@ -43,6 +48,19 @@ final class MenuBar: NSObject, NSMenuDelegate {
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit mic-fixer", action: #selector(NSApplication.terminate(_:)),
                      keyEquivalent: "q")
+    }
+
+    /// Every input device; picking one makes it the input now.
+    private func inputMenu(current: AudioDeviceID?) -> NSMenu {
+        let menu = NSMenu()
+        for id in Audio.inputDevices() {
+            let title = Audio.isBluetooth(id) ? "\(Audio.name(id)) (Bluetooth)" : Audio.name(id)
+            let entry = action(title, #selector(chooseInput(_:)))
+            entry.representedObject = id
+            entry.state = id == current ? .on : .off
+            menu.addItem(entry)
+        }
+        return menu
     }
 
     private func preferredMenu() -> NSMenu {
@@ -86,6 +104,18 @@ final class MenuBar: NSObject, NSMenuDelegate {
         Settings.paused.toggle()
         log(Settings.paused ? "Paused" : "Resumed")
         fixer.enforce()
+    }
+
+    @objc private func chooseInput(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? AudioDeviceID else { return }
+        // Choosing a Bluetooth mic means the user wants it: pause, or it would be switched straight back.
+        if Audio.isBluetooth(id) && !Settings.paused {
+            Settings.paused = true
+            log("Paused (Bluetooth input chosen from menu)")
+        }
+        Audio.setDefaultInput(id)
+        log("Input chosen from menu: \(Audio.name(id))")
+        refresh()
     }
 
     @objc private func choosePreferred(_ sender: NSMenuItem) {

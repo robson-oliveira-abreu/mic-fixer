@@ -50,8 +50,8 @@ background process and the CLI.
 
 | ID | Requirement |
 |----|-------------|
-| M1 | Show a template icon: `mic.fill` when active, `mic.slash` when paused. No Dock icon. |
-| M2 | Menu shows the current input; a "Keep Mac Microphone" toggle (pause/resume); a "Preferred Microphone" submenu listing the built-in option plus connected non-Bluetooth, non-built-in inputs, with a disconnected preferred mic shown greyed out; and Quit. |
+| M1 | Show a template icon: `mic.fill` when active; outlined `mic`, dimmed, when paused (not a slashed mic, which reads as muted). No Dock icon. |
+| M2 | Menu shows the current input, with a submenu of all input devices to switch to (picking a Bluetooth mic also pauses); a "Keep Mac Microphone" toggle (pause/resume); a "Preferred Microphone" submenu listing the built-in option plus connected non-Bluetooth, non-built-in inputs, with a disconnected preferred mic shown greyed out; and Quit. |
 | M3 | The menu is rebuilt each time it opens. |
 | M4 | Choosing a preferred mic also selects it as input right away, unless paused. |
 
