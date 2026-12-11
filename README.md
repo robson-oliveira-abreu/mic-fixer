@@ -16,8 +16,10 @@ microphone (or another mic you choose), while the headphones stay your output.
 
 ```sh
 brew install robson-oliveira-abreu/tap/mic-fixer
-brew services start mic-fixer
+mic-fixer start
 ```
+
+`mic-fixer start` runs it in the background and also starts it at every login.
 
 ### From source
 
@@ -29,7 +31,9 @@ cd mic-fixer
 ./install.sh
 ```
 
-Use one method or the other, not both, or two copies will run.
+This builds it, installs it to `~/.local/bin` and starts it (also at every login).
+
+Use one method or the other, not both.
 
 ## Usage
 
@@ -38,11 +42,15 @@ A microphone icon appears in the menu bar. From it you can:
 - see the current input and switch to any mic (picking a Bluetooth mic turns **Keep Mac Microphone** off)
 - turn **Keep Mac Microphone** off to use the headset mic for a call, and on again afterwards
 - pick a **Preferred Microphone** (e.g. a USB mic) to switch to instead of the built-in one
-- quit (it starts again at next login)
+- turn **Launch at Login** on or off
+- quit (run `mic-fixer start` to open it again)
 
 The same things work from the terminal:
 
 ```sh
+mic-fixer start           # start in the background (and at every login)
+mic-fixer stop            # stop until next login or `start`
+mic-fixer login off       # don't start at login (`on` to undo)
 mic-fixer status          # current input and settings
 mic-fixer list            # input devices
 mic-fixer prefer "USB"    # prefer a mic by (part of) its name
@@ -59,14 +67,15 @@ mic with `mic-fixer prefer`; otherwise there is nothing to switch to.
 
 ## Logs
 
-- Homebrew: `$(brew --prefix)/var/log/mic-fixer.log`
-- From source: `~/Library/Logs/mic-fixer.log`
+```sh
+tail -f ~/Library/Logs/mic-fixer.log
+```
 
 ## Uninstall
 
 ```sh
-brew services stop mic-fixer && brew uninstall mic-fixer   # Homebrew
-./install.sh uninstall                                      # from source
+mic-fixer uninstall && brew uninstall mic-fixer   # Homebrew
+./install.sh uninstall                            # from source
 ```
 
 ## License

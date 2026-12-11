@@ -1,19 +1,20 @@
 #!/bin/zsh
-# Builds mic-fixer and installs it as a LaunchAgent that starts at login.
+# Builds mic-fixer, installs it to ~/.local/bin and starts it (also at every login).
 # Usage: ./install.sh            install or update
 #        ./install.sh uninstall  remove it
 set -euo pipefail
 cd "$(dirname "$0")"
 
-LABEL="com.local.mic-fixer"
 BIN="$HOME/.local/bin/mic-fixer"
-PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
-LOG="$HOME/Library/Logs/mic-fixer.log"
-DOMAIN="gui/$(id -u)"
 
 if [[ "${1:-}" == "uninstall" ]]; then
-  launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null || true
-  rm -f "$PLIST" "$BIN"
+  if [[ -x "$BIN" ]]; then
+    "$BIN" uninstall
+  else
+    launchctl bootout "gui/$(id -u)/com.local.mic-fixer" 2>/dev/null || true
+    rm -f "$HOME/Library/LaunchAgents/com.local.mic-fixer.plist"
+  fi
+  rm -f "$BIN"
   echo "Uninstalled."
   exit 0
 fi
@@ -24,26 +25,12 @@ if ! command -v swift >/dev/null; then
 fi
 
 swift build -c release
-mkdir -p "$(dirname "$BIN")" "$HOME/Library/LaunchAgents" "$(dirname "$LOG")"
+mkdir -p "$(dirname "$BIN")"
+# Stop any running copy (older versions have no `stop` command) so the new one starts.
+launchctl bootout "gui/$(id -u)/com.local.mic-fixer" 2>/dev/null || true
 install -m 755 .build/release/mic-fixer "$BIN"
+"$BIN" start
 
-# KeepAlive restarts it after a crash, but "Quit" from the menu keeps it stopped until next login.
-cat > "$PLIST" <<EOF
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>Label</key><string>$LABEL</string>
-  <key>ProgramArguments</key><array><string>$BIN</string></array>
-  <key>RunAtLoad</key><true/>
-  <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
-  <key>ProcessType</key><string>Interactive</string>
-  <key>StandardOutPath</key><string>$LOG</string>
-  <key>StandardErrorPath</key><string>$LOG</string>
-</dict>
-</plist>
-EOF
-
-launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null || true
-launchctl bootstrap "$DOMAIN" "$PLIST"
-echo "Installed. Log: $LOG"
+if [[ ":$PATH:" != *":$HOME/.local/bin:"* ]]; then
+  echo "Tip: add ~/.local/bin to your PATH to use the mic-fixer command."
+fi

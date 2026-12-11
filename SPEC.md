@@ -54,13 +54,24 @@ background process and the CLI.
 | M2 | Menu shows the current input, with a submenu of all input devices to switch to (picking a Bluetooth mic also pauses); a "Keep Mac Microphone" toggle (pause/resume); a "Preferred Microphone" submenu listing the built-in option plus connected non-Bluetooth, non-built-in inputs, with a disconnected preferred mic shown greyed out; and Quit. |
 | M3 | The menu is rebuilt each time it opens. |
 | M4 | Choosing a preferred mic also selects it as input right away, unless paused. |
+| M5 | A "Launch at Login" toggle moves the agent plist in or out of ~/Library/LaunchAgents without stopping the running instance. |
 
 ### CLI
 
-`mic-fixer [run] [--no-menu-bar]`, `status`, `list`, `prefer <name|uid>`,
+`mic-fixer [run] [--no-menu-bar]`, `start`, `stop`, `login on|off`, `uninstall`, `status`, `list`, `prefer <name|uid>`,
 `prefer --clear`, `pause`, `resume`, `--version`, `--help`. `prefer` matches an
 exact name or UID first, then a unique case-insensitive substring of the name.
 Errors go to stderr with exit code 1.
+
+### Background agent
+
+| ID | Requirement |
+|----|-------------|
+| A1 | `start` writes the LaunchAgent plist (label `com.local.mic-fixer`) and loads it with `launchctl bootstrap`; if already running it does nothing. |
+| A2 | The plist runs the executable by the path it was invoked with, without resolving symlinks, so Homebrew upgrades keep working. |
+| A3 | Launch at Login on: plist in `~/Library/LaunchAgents`. Off: plist in `~/Library/Application Support/mic-fixer`, which launchd doesn't load at login. On by default at first `start`. |
+| A4 | `stop` unloads the agent; `uninstall` also deletes both plists. Settings are kept. |
+| A5 | `start` warns if the Homebrew service (`homebrew.mxcl.mic-fixer`) is also loaded. |
 
 ## Non-functional requirements
 
@@ -73,12 +84,12 @@ Errors go to stderr with exit code 1.
 ## Distribution
 
 - **Homebrew:** formula in `robson-oliveira-abreu/homebrew-tap`, built from the
-  tagged source with `swift build`; `brew services` runs it with
-  `keep_alive successful_exit: false` and interactive process type.
+  tagged source with `swift build`. No `brew services` block: users run
+  `mic-fixer start`.
 - **Source:** `./install.sh` builds with `swift build -c release`, installs to
-  `~/.local/bin/mic-fixer` and writes the LaunchAgent
-  `~/Library/LaunchAgents/com.local.mic-fixer.plist`; `./install.sh uninstall`
-  removes both. Log: `~/Library/Logs/mic-fixer.log`.
+  `~/.local/bin/mic-fixer`, stops any running copy and runs `mic-fixer start`;
+  `./install.sh uninstall` runs `mic-fixer uninstall` and deletes the binary.
+- Log (both): `~/Library/Logs/mic-fixer.log`.
 - **CI:** GitHub Actions builds every push to `main` and every pull request on macOS.
 - **Releases:** semantic version tags `vX.Y.Z`; bump `appVersion` in
   `main.swift`, update `CHANGELOG.md`, tag, then update the formula's `url` and
@@ -93,11 +104,12 @@ Errors go to stderr with exit code 1.
 3. With "Keep Mac Microphone" off (or `mic-fixer pause`), the BT mic can be used.
 4. With a preferred USB mic connected, BT input switches to it; unplugged, to the built-in mic.
 5. Choosing a non-BT mic in System Settings is kept.
-6. Quit from the menu stops it until next login; a crash is restarted.
-7. Uninstalling (either method) leaves no agent or binary behind.
+6. Quit from the menu stops it until next login or `mic-fixer start`; a crash is restarted.
+7. With Launch at Login off, it does not start at login; `mic-fixer start` still works.
+8. Uninstalling (either method) leaves no agent or binary behind.
 
 ## Out of scope / possible future work
 
-- Signed and notarized `.app` bundle, launch-at-login toggle in the menu.
+- Signed and notarized `.app` bundle, openable from Spotlight/Launchpad.
 - Per-app rules (e.g. allow the BT mic while a call app is open).
 - Log rotation.

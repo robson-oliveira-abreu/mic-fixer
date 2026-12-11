@@ -46,6 +46,9 @@ final class MenuBar: NSObject, NSMenuDelegate {
         menu.addItem(picker)
 
         menu.addItem(.separator())
+        let login = action("Launch at Login", #selector(toggleLaunchAtLogin))
+        login.state = Agent.launchesAtLogin ? .on : .off
+        menu.addItem(login)
         menu.addItem(withTitle: "Quit mic-fixer", action: #selector(NSApplication.terminate(_:)),
                      keyEquivalent: "q")
     }
@@ -98,6 +101,16 @@ final class MenuBar: NSObject, NSMenuDelegate {
         let entry = NSMenuItem(title: title, action: selector, keyEquivalent: "")
         entry.target = self
         return entry
+    }
+
+    @objc private func toggleLaunchAtLogin() {
+        let on = !Agent.launchesAtLogin
+        do {
+            try Agent.setLaunchAtLogin(on)
+            log("Launch at Login \(on ? "on" : "off")")
+        } catch {
+            log("Could not change Launch at Login: \(error.localizedDescription)")
+        }
     }
 
     @objc private func togglePaused() {

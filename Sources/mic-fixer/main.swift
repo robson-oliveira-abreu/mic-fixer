@@ -4,12 +4,16 @@ import AppKit
 import CoreAudio
 import Foundation
 
-let appVersion = "0.1.0"
+let appVersion = "0.2.0"
 
 let usage = """
 mic-fixer \(appVersion): keep your Mac's microphone as input when Bluetooth headphones connect.
 
 Usage:
+  mic-fixer start                   Start in the background (and at every login)
+  mic-fixer stop                    Stop until the next login or `start`
+  mic-fixer login on | off          Turn Launch at Login on or off
+  mic-fixer uninstall               Stop and remove the login item
   mic-fixer [run] [--no-menu-bar]   Run in the foreground (normally started by launchd)
   mic-fixer status                  Show the current input and settings
   mic-fixer list                    List input devices
@@ -47,8 +51,24 @@ func run(menuBar: Bool) -> Never {
     dispatchMain()
 }
 
+func start() {
+    if Agent.homebrewServiceLoaded {
+        print("Note: it is also running as a Homebrew service. Run `brew services stop mic-fixer` to avoid two copies.")
+    }
+    do {
+        switch try Agent.start() {
+        case .alreadyRunning: print("mic-fixer is already running.")
+        case .started: print("mic-fixer started. Look for the microphone icon in the menu bar.")
+        }
+    } catch {
+        fail(error.localizedDescription)
+    }
+    print(Agent.launchesAtLogin ? "It will also start at every login." : "Launch at Login is off.")
+}
+
 func printStatus() {
     let current = Audio.defaultInput()
+    print("Running:    \(Agent.isRunning ? "yes" : "no")\(Agent.launchesAtLogin ? ", starts at login" : "")")
     print("Input:      \(current.map(Audio.name) ?? "none")")
     print("State:      \(Settings.paused ? "paused" : "active")")
     let preferred = Settings.preferredUID.map { _ in Settings.preferredName ?? "unknown" } ?? "built-in microphone"
@@ -103,6 +123,17 @@ args.removeAll { $0 == "--no-menu-bar" }
 
 switch args.first {
 case nil, "run": run(menuBar: !headless)
+case "start": start()
+case "stop":
+    Agent.stop()
+    print("mic-fixer stopped.\(Agent.launchesAtLogin ? " It will start again at next login." : "")")
+case "login":
+    guard args.count == 2, ["on", "off"].contains(args[1]) else { fail("usage: mic-fixer login on | off") }
+    do { try Agent.setLaunchAtLogin(args[1] == "on") } catch { fail(error.localizedDescription) }
+    print("Launch at Login \(args[1]).")
+case "uninstall":
+    Agent.uninstall()
+    print("mic-fixer stopped and removed from login items. Settings were kept.")
 case "status": printStatus()
 case "list": listDevices()
 case "prefer":
